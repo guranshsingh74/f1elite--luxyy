@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ISRO Smart Farming — Enhanced</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+  <style>
+    body { font-family: 'Poppins', sans-serif; margin:0; background: linear-gradient(180deg, #02203c 0%, #014f86 100%); color:#fff; }
+    header { padding: 18px 20px; text-align:center; background: rgba(255,255,255,0.03); }
+    header h1 { margin: 0; font-weight:700; letter-spacing:0.3px; }
+    #map { height:360px; width: 95%; max-width:1200px; margin:18px auto; border-radius:12px; box-shadow: 0 12px 30px rgba(0,0,0,0.35); }
+    .center-note { text-align:center; color:#cfeeff; margin-top:6px; }
+    .controls { text-align:center; margin: 14px 0; }
+    .btn { background: #06b6d4; border:none; padding:10px 18px; border-radius:10px; color:#012; font-weight:600; cursor:pointer; box-shadow: 0 6px 18px rgba(6,182,212,0.15); }
+    .grid { display:flex; flex-wrap:wrap; gap:14px; justify-content:center; padding: 18px; max-width:1200px; margin: 0 auto; }
+    .card { width: 300px; background: rgba(255,255,255,0.06); border-radius:12px; padding:14px; box-shadow: 0 8px 24px rgba(0,0,0,0.25); color:#e6fbff; }
+    .card h3 { margin:0 0 8px 0; font-size:1.05rem; }
+    .card p { margin:0; font-size:0.98rem; color:#dff6ff; }
+    .sat-img { width: 100%; height: auto; border-radius:8px; display:block; margin-top:10px; box-shadow: 0 6px 16px rgba(0,0,0,0.28); }
+    .news-list a { display:block; color:#bff8ff; margin:8px 0; text-decoration:none; }
+    .summary { background: linear-gradient(90deg, rgba(255,255,255,0.06), rgba(6,182,212,0.06)); padding:12px; border-radius:10px; color:#eafcff; }
+    footer { text-align:center; padding:18px 0; color:#d6f9ff; opacity:0.9; margin-top:20px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>🚀 ISRO Smart Farming — Interactive</h1>
+    <div style="font-size:0.95rem; margin-top:6px">Click anywhere on the map to select location → then click <strong>Fetch Smart Data</strong>.</div>
+  </header>
+
+  <div id="map"></div>
+  <div class="center-note">Selected coordinates: <span id="coords">None</span></div>
+
+  <div class="controls">
+    <button class="btn" id="fetchBtn">Fetch Smart Data</button>
+  </div>
+
+  <div class="grid" id="grid">
+    <!-- cards will be injected here -->
+  </div>
+
+  <footer>Built for ISRO Hackathon • Smart Farming Demo</footer>
+
+<script>
+  // Initialize Leaflet map
+  const map = L.map('map').setView([21.0,79.0], 5);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '©️ OpenStreetMap' }).addTo(map);
+
+  let selLat = null, selLon = null, marker = null;
+  map.on('click', (e) => {
+    selLat = e.latlng.lat.toFixed(4);
+    selLon = e.latlng.lng.toFixed(4);
+    document.getElementById('coords').innerText = `${selLat}, ${selLon}`;
+    if (marker) map.removeLayer(marker);
+    marker = L.marker([selLat, selLon]).addTo(map).bindPopup(`Selected: ${selLat}, ${selLon}`).openPopup();
+  });
+
+  async function fetchSmartData() {
+    if (!selLat || !selLon) {
+      alert("Please click on the map to choose a location first.");
+      return;
+    }
+
+    const url = `http://127.0.0.1:5000/get_data?lat=${selLat}&lon=${selLon}`;
+    try {
+      const res = await fetch(url);
+      const data = await res.json();
+
+      if (data.error) {
+        console.error("Backend error:", data);
+        alert("Backend error: " + (data.error || "unknown"));
+        return;
+      }
+
+      // Build cards safely
+      const grid = document.getElementById('grid');
+      const newsHtml = Array.isArray(data.news) && data.news.length
+        ? data.news.map(n => `<a href="${(n.link||'#')}" target="_blank" rel="noopener noreferrer">• ${escapeHtml(n.title||'Untitled')}</a>`).join('')
+        : "<p>No recent local news found.</p>";
+
+      const html = `
+        <div class="card summary">
+          <h3>Advisor Summary</h3>
+          <p>${escapeHtml(data.advisor_summary || "No summary available.")}</p>
+        </div>
+
+        <div class="card"><h3>📡 Location</h3><p>${data.latitude}, ${data.longitude}</p></div>
+        <div class="card"><h3>🌡 Temperature</h3><p>${data.temperature} °C</p></div>
+        <div class="card"><h3>🌧 Rainfall (avg)</h3><p>${data.rainfall} mm</p></div>
+        <div class="card"><h3>🌾 Crop Suggestion</h3><p>${escapeHtml(data.suitable_crop)}</p></div>
+        <div class="card"><h3>💧 Irrigation</h3><p>${escapeHtml(data.irrigation_suggestion)}</p></div>
+        <div class="card"><h3>⚠ Weather Alert</h3><p>${escapeHtml(data.weather_alert)}</p></div>
+
+        <div class="card">
+          <h3>🛰 Satellite Image</h3>
+          <img class="sat-img" src="${data.satellite_image}" alt="Satellite">
+        </div>
+
+        <div class="card">
+          <h3>📰 Local News</h3>
+          <div class="news-list">${newsHtml}</div>
+        </div>
+      `;
+
+      grid.innerHTML = html;
+
+    } catch (err) {
+      console.error("Fetch error:", err);
+      alert("Failed to fetch data. Check console for details.");
+    }
+  }
+
+  // HTML escape function to avoid XSS for demo
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"'`=\/]/g, function (c) {
+      return ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;','`':'&#96;','/':'&#47;','=':'&#61;'})[c];
+    });
+  }
+
+  document.getElementById('fetchBtn').addEventListener('click', fetchSmartData);
+</script>
+</body>
+</html>
